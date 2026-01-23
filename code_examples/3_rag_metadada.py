@@ -1,4 +1,8 @@
-# rag_minimal.py
+# En este Código RAG se realiza un chunking explícito y ligero de los documentos
+# antes de crear el índice vectorial en Qdrant. Esto permite un control más fino
+# sobre el tamaño y la superposición de los chunks, optimizando la recuperación
+# de información relevante para preguntas específicas.
+import os
 
 import qdrant_client
 from qdrant_client.http import models as qmodels
@@ -29,6 +33,27 @@ loader = SimpleDirectoryReader(
 docs = loader.load_data()
 print(f"[DEBUG] Documentos cargados: {len(docs)}")
 
+
+# ==== AÑADIR MEATADATA A LOS DOCS ====
+for doc in docs:
+    file_path = doc.metadata.get("file_path", "")
+    filename = os.path.basename(file_path)
+    # los metadatos son un diccionario
+    doc.metadata = {
+        **(doc.metadata or {}),
+        "doc_id": filename.replace(".pdf", ""),
+        "filename": filename,
+        "source_type": "pdf",
+        "category": "biografia",  # ejemplo
+    }
+
+# Si queremos forzar los metadatos en los chunks, podemos añadirlos como diccionarios
+"""
+for doc in docs:
+    doc.metadata["doc_id"] = "tesla"
+    doc.metadata["category"] = "biografia"
+"""
+
 # ==== EMBEDDINGS LIGEROS ====
 embed_model = HuggingFaceEmbedding(
     model_name="sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
@@ -50,12 +75,13 @@ print("[DEBUG] Colección recreada en Qdrant")
 vector_store = QdrantVectorStore(client=client, collection_name=collection_name)
 storage_context = StorageContext.from_defaults(vector_store=vector_store)
 
+
 # ==== CHUNKING EXPLÍCITO Y LIGERO ====
 splitter = SentenceSplitter(chunk_size=256, chunk_overlap=20)
-nodes = splitter.get_nodes_from_documents(docs)
-print(f"[DEBUG] Nodos/chunks creados: {len(nodes)}")
+chunks = splitter.get_nodes_from_documents(docs)
+print(f"[DEBUG] Nodos/chunks creados: {len(chunks)}")
 
-index = VectorStoreIndex(nodes, storage_context=storage_context)
+index = VectorStoreIndex(chunks, storage_context=storage_context)
 
 # ==== LLM OLLAMA (EL MISMO QUE PROBASTE) ====
 llm = Ollama(model="llama3.2:1b", request_timeout=60.0)

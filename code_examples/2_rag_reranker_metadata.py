@@ -1,11 +1,24 @@
 ##### RAG con LlamaIndex y Qdrant #####
 
+
+# En este código RAG se configura un reranker para mejorar la relevancia de los resultados
+# recuperados de la base de datos vectorial Qdrant. Utilizamos un modelo de cross-encoder
+# para reevaluar y ordenar los documentos recuperados antes de generar la respuesta
+
 ### ---------------- Configurar la base de datos vectorial Qdrant ---------------- ###
 
 # establecer conexión con Qdrant (nuestra base de datos vectorial local) para RAG
 
 # importamos el cliente Qdrant
 import qdrant_client
+from llama_index.core.postprocessor import SentenceTransformerRerank
+from llama_index.core import SimpleDirectoryReader
+from llama_index.vector_stores.qdrant import QdrantVectorStore
+from llama_index.core import VectorStoreIndex, StorageContext
+from llama_index.embeddings.huggingface import HuggingFaceEmbedding
+from llama_index.core import Settings
+from llama_index.llms.ollama import Ollama
+from llama_index.core import PromptTemplate
 
 # En Qdrant cada colección puede contener un conjunto de vectores. 
 # Aquí, «chat_with_docs» está destinado a almacenar embeddings del documento para RAG
@@ -24,10 +37,8 @@ client = qdrant_client.QdrantClient(
 # y extraiga su contenido para utilizarlo en nuestro proceso RAG.
 
 # Esto nos permitirá recuperar texto de archivos PDF, que posteriormente transformaremos 
-# en incrustaciones y almacenaremos en la base de datos vectorial Qdrant creada anteriormente.
+# en incrustaciones y almacenaremos en la base de datos vectorial Qdrant creada anteriormente. 
 
-# importar el lector de directorios simples de LlamaIndex   
-from llama_index.core import SimpleDirectoryReader
 
 # especificar la ruta del directorio de entrada que contiene los documentos PDF
 input_dir_path = './docs'
@@ -42,9 +53,6 @@ loader = SimpleDirectoryReader(
 docs = loader.load_data()
 
 ### ----------------  Crear el índice vectorial con Qdrant ---------------- ###
-# importar librerías necesarias
-from llama_index.vector_stores.qdrant import QdrantVectorStore
-from llama_index.core import VectorStoreIndex, StorageContext
 
 # función para crear el índice vectorial utilizando Qdrant
 def create_index(documents):
@@ -58,9 +66,6 @@ def create_index(documents):
     return index
 
 ### ----------------  Cargar el modelo de embedding y los datos del índice ---------------- ###
-# importar el modelo de incrustación HuggingFace desde LlamaIndex
-from llama_index.embeddings.huggingface import HuggingFaceEmbedding
-from llama_index.core import Settings
 
 # configurar el modelo de incrustación HuggingFace
 embed_model = HuggingFaceEmbedding(
@@ -74,8 +79,7 @@ Settings.embed_model = embed_model
 index = create_index(docs)
 
 ### ----------------  Cargar el LLM ---------------- ###
-# importar el modelo Ollama desde LlamaIndex
-from llama_index.llms.ollama import Ollama
+
 # configurar el modelo Ollama
 llm = Ollama(model="llama3.2:1b", request_timeout=120.0)
 
@@ -84,8 +88,7 @@ Settings.llm = llm
 
 
 ### ----------------  Definir la plantilla de prompts ---------------- ###
-# importar PromptTemplate desde LlamaIndex
-from llama_index.core import PromptTemplate
+
 
 # definir la plantilla de prompt para preguntas y respuestas
 template = """La información contextual se encuentra a continuación:
@@ -105,13 +108,12 @@ qa_prompt_tmpl = PromptTemplate(template)
 
 ### ---------------- Reranking ---------------- ###
 # importar SentenceTransformerRerank desde LlamaIndex
-# from llama_index.core.postprocessor import SentenceTransformerRerank
 
-# # configurar el reranker utilizando un modelo de cross-encoder
-# rerank = SentenceTransformerRerank(
-#     model="cross-encoder/ms-marco-MiniLM-L-2-v2", 
-#     top_n=3
-# )
+# configurar el reranker utilizando un modelo de cross-encoder
+rerank = SentenceTransformerRerank(
+    model="cross-encoder/ms-marco-MiniLM-L-2-v2", 
+    top_n=3
+)
 
 ### ----------------  Consultar el documento ---------------- ###
 # crear el motor de consulta a partir del índice vectorial
